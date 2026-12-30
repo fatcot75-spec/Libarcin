@@ -23,8 +23,8 @@
     input { width: 100%; padding: 14px 16px; border-radius: 12px; border: 1px solid #333; background: #0D0D0D; color: #FFF; font-size: 16px; text-align: center; margin-bottom: 14px; outline: none; }
     input:focus { border-color: #D4AF37; }
     button { width: 100%; padding: 14px; border-radius: 12px; border: none; background: linear-gradient(135deg, #D4AF37, #B58E22); color: #0D0D0D; font-size: 16px; font-weight: 700; cursor: pointer; }
-    button:active { opacity: 0.9; }
-    .error { color: #FF5252; font-size: 13px; margin-top: 10px; display: none; }
+    button:disabled { opacity: 0.6; }
+    .error { color: #FF5252; font-size: 13px; margin-top: 12px; display: none; }
     .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 14px; margin-top: 16px; }
     .card { background: #161616; border-radius: 14px; overflow: hidden; border: 1px solid #262626; cursor: pointer; transition: transform 0.2s; }
     .card:active { transform: scale(0.97); }
@@ -53,8 +53,8 @@
       <h2>مرحباً بك في Libarcin</h2>
       <p>أدخل كود الاشتراك الخاص بك للدخول إلى المكتبة</p>
       <input type="text" id="codeInput" placeholder="أدخل كود الاشتراك هنا" />
-      <button onclick="verifyCode()">دخول</button>
-      <div id="errorMsg" class="error">كود الاشتراك غير صحيح أو منتهي الصلاحية</div>
+      <button id="loginBtn" onclick="verifyCode()">دخول</button>
+      <div id="errorMsg" class="error">كود الاشتراك غير صحيح أو غير مفعل</div>
     </div>
 
     <div id="homeView" style="display:none;">
@@ -69,14 +69,43 @@
   </div>
 
   <script>
-    const SUPABASE_URL = "https://YOUR_PROJECT_ID.supabase.co";
-    const SUPABASE_KEY = "YOUR_SUPABASE_ANON_KEY";
+    const SUPABASE_URL = "https://supabase.co";
+    const SUPABASE_KEY = "sb_publishable_WagAXmG7svhpq6-mK5nyOg_K5eAV_xQ";
 
-    function verifyCode() {
+    const headers = {
+      apikey: SUPABASE_KEY,
+      Authorization: `Bearer ${SUPABASE_KEY}`,
+      "Content-Type": "application/json"
+    };
+
+    async function verifyCode() {
       const code = document.getElementById("codeInput").value.trim();
+      const errorMsg = document.getElementById("errorMsg");
+      const btn = document.getElementById("loginBtn");
       if (!code) return;
-      localStorage.setItem("libarcin_code", code);
-      showHome();
+
+      errorMsg.style.display = "none";
+      btn.disabled = true;
+      btn.textContent = "جاري التحقق...";
+
+      try {
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/subscription_codes?code=eq.${encodeURIComponent(code)}&is_active=eq.true&select=*`, { headers });
+        const data = await res.json();
+
+        if (Array.isArray(data) && data.length > 0) {
+          localStorage.setItem("libarcin_code", code);
+          showHome();
+        } else {
+          errorMsg.textContent = "كود الاشتراك غير صحيح أو منتهي الصلاحية";
+          errorMsg.style.display = "block";
+        }
+      } catch (e) {
+        errorMsg.textContent = "خطأ في الاتصال بالخادم، حاول مجدداً";
+        errorMsg.style.display = "block";
+      } finally {
+        btn.disabled = false;
+        btn.textContent = "دخول";
+      }
     }
 
     function showHome() {
@@ -93,23 +122,16 @@
 
     async function loadMedia() {
       const grid = document.getElementById("mediaGrid");
-      grid.innerHTML = "<p style='color:#888;'>جاري تحميل المحتوى...</p>";
+      grid.innerHTML = "<p style='color:#888;'>جاري تحميل المكتبة...</p>";
       try {
-        if (SUPABASE_URL.includes("YOUR_PROJECT_ID")) {
-          grid.innerHTML = `
-            <div class="card" onclick="playVideo('https://googleapis.com')">
-              <img src="IMG_6231.jpeg" alt="Demo" />
-              <div class="card-body">
-                <div class="card-title">عرض تجريبي - Libarcin</div>
-                <div class="card-cat">جاهز للربط مع Supabase</div>
-              </div>
-            </div>`;
+        const res = await fetch(`${SUPABASE_URL}/rest/v1/media_items?select=*&order=created_at.desc`, { headers });
+        const items = await res.json();
+
+        if (!Array.isArray(items) || items.length === 0) {
+          grid.innerHTML = "<p style='color:#888;'>لا توجد أفلام مضافة حالياً في المكتبة.</p>";
           return;
         }
-        const res = await fetch(`${SUPABASE_URL}/rest/v1/media_items?select=*`, {
-          headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` }
-        });
-        const items = await res.json();
+
         grid.innerHTML = items.map(item => `
           <div class="card" onclick="playVideo('${item.video_url}')">
             <img src="${item.poster_url || 'IMG_6231.jpeg'}" alt="${item.title}" />
@@ -125,6 +147,7 @@
     }
 
     function playVideo(url) {
+      if (!url) return alert("رابط الفيديو غير متوفر لهذا العنصر");
       const modal = document.getElementById("playerModal");
       const player = document.getElementById("videoPlayer");
       player.src = url;
@@ -144,3 +167,4 @@
   </script>
 </body>
 </html>
+
